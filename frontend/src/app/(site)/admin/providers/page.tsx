@@ -537,6 +537,15 @@ export default function AdminProvidersPage() {
             <a href="/admin/operations" className="underline underline-offset-2 hover:text-foreground">
               Manage policy
             </a>
+            <span className="text-muted-foreground/40">|</span>
+            <a
+              href="https://github.com/ansarialireza/weirwise-token-router"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-primary hover:underline underline-offset-2"
+            >
+              Independent Token Router ↗
+            </a>
           </div>
 
           <Button
