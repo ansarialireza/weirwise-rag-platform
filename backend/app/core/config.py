@@ -116,6 +116,11 @@ class Settings(BaseSettings):
     WEIRWISE_CORE_API_KEY: str = ""
     WEIRWISE_CORE_TIMEOUT_SECONDS: float = 30.0
 
+    # Independent Weirwise Token Router Microservice Integration
+    TOKEN_ROUTER_BASE_URL: str = "http://localhost:8080"
+    TOKEN_ROUTER_CONSUMER_API_KEY: str = ""
+    TOKEN_ROUTER_TIMEOUT_SECONDS: float = 30.0
+
     # Shopify OAuth credentials are server-side only.
     SHOPIFY_API_KEY: str | None = None
     SHOPIFY_API_SECRET: str | None = None
