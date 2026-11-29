@@ -201,11 +201,12 @@ export default function AdminOperationsPage() {
       )}
 
       <AlertDialog
-        open={confirmEmergencyStop}
-        onOpenChange={setConfirmEmergencyStop}
+        isOpen={confirmEmergencyStop}
+        onClose={() => setConfirmEmergencyStop(false)}
         title="Enable Global Emergency Stop?"
         description="This will immediately halt AI inference requests across the Weirwise platform until disabled."
-        confirmLabel="Enable Emergency Stop"
+        confirmText="Enable Emergency Stop"
+        isLoading={saving}
         variant="destructive"
         onConfirm={() => void updateEmergencyStop(true)}
       />
