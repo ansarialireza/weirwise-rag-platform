@@ -171,5 +171,5 @@ async def test_cross_tenant_and_unauthorized_isolation():
         assert unauth_res.status_code == 401
 
         # Non-admin attempting super-admin endpoint -> 403
-        admin_res = await ac.get("/api/v1/admin/routing/metrics", headers={"Authorization": f"Bearer {token2}"})
+        admin_res = await ac.get("/api/v1/admin/token-router/status", headers={"Authorization": f"Bearer {token2}"})
         assert admin_res.status_code == 403

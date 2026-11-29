@@ -1,49 +1,41 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
   Loader2,
-  Save,
-  ShieldAlert,
-  SlidersHorizontal,
   RefreshCw,
+  ShieldAlert,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { AlertDialog } from "@/components/ui/alert-dialog";
-import { AdminControlSettings, api } from "@/lib/api";
-
-const initialSettings: AdminControlSettings = {
-  id: 1,
-  management_mode: "manual",
-  emergency_stop: false,
-  automatic_failover: true,
-  auto_disable_unhealthy: true,
-  auto_recover_credentials: true,
-  rate_limit_cooldown_seconds: 60,
-  circuit_breaker_failure_threshold: 3,
-  circuit_breaker_cooldown_seconds: 300,
-  updated_by: null,
-  updated_at: "",
-};
+import { AdminControlSettings, TokenRouterStatus, api } from "@/lib/api";
 
 export default function AdminOperationsPage() {
-  const [settings, setSettings] = useState(initialSettings);
+  const [routerStatus, setRouterStatus] = useState<TokenRouterStatus | null>(null);
+  const [settings, setSettings] = useState<AdminControlSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirmEmergencyStop, setConfirmEmergencyStop] = useState(false);
   const { toast } = useToast();
 
-  const loadSettings = useCallback(async () => {
+  const loadStatus = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
-      setSettings(await api.getAdminControlSettings());
+      const [statusRes, settingsRes] = await Promise.all([
+        api.getTokenRouterStatus(),
+        api.getAdminControlSettings(),
+      ]);
+      setRouterStatus(statusRes);
+      setSettings(settingsRes);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not load persisted operations settings.";
+      const message = error instanceof Error ? error.message : "Could not load Token Router status.";
       setLoadError(message);
       toast({ message, type: "error" });
     } finally {
@@ -52,88 +44,66 @@ export default function AdminOperationsPage() {
   }, [toast]);
 
   useEffect(() => {
-    void loadSettings();
-  }, [loadSettings]);
+    void loadStatus();
+  }, [loadStatus]);
 
-  const saveSettings = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const updateEmergencyStop = async (nextValue: boolean) => {
     setSaving(true);
     try {
-      const updated = await api.updateAdminControlSettings({
-        management_mode: settings.management_mode,
-        emergency_stop: settings.emergency_stop,
-        automatic_failover: settings.automatic_failover,
-        auto_disable_unhealthy: settings.auto_disable_unhealthy,
-        auto_recover_credentials: settings.auto_recover_credentials,
-        rate_limit_cooldown_seconds: settings.rate_limit_cooldown_seconds,
-        circuit_breaker_failure_threshold: settings.circuit_breaker_failure_threshold,
-        circuit_breaker_cooldown_seconds: settings.circuit_breaker_cooldown_seconds,
-      });
+      const updated = await api.updateAdminControlSettings({ emergency_stop: nextValue });
       setSettings(updated);
-      toast({ message: "Operations policy saved and recorded in the security audit log.", type: "success" });
+      toast({
+        message: nextValue ? "Emergency stop enabled." : "Emergency stop disabled.",
+        type: "success",
+      });
     } catch (error) {
       toast({
-        message: error instanceof Error ? error.message : "Could not save operations settings.",
+        message: error instanceof Error ? error.message : "Could not update emergency stop.",
         type: "error",
       });
     } finally {
       setSaving(false);
+      setConfirmEmergencyStop(false);
     }
-  };
-
-  const handleEmergencyStopToggle = () => {
-    if (!settings.emergency_stop) {
-      // Prompt confirmation before enabling emergency stop
-      setConfirmEmergencyStop(true);
-    } else {
-      // Disabling emergency stop directly
-      setSettings((current) => ({ ...current, emergency_stop: false }));
-    }
-  };
-
-  const confirmEnableStop = () => {
-    setSettings((current) => ({ ...current, emergency_stop: true }));
-    setConfirmEmergencyStop(false);
   };
 
   if (loading) {
     return (
       <div className="flex min-h-64 items-center justify-center text-xs text-muted-foreground" aria-live="polite">
-        <span className="inline-block h-3.5 w-1.5 bg-accent animate-pulse mr-2" aria-hidden="true" /> Loading operations policy...
+        <span className="inline-block h-3.5 w-1.5 bg-accent animate-pulse mr-2" aria-hidden="true" /> Checking Token Router connection...
       </div>
     );
   }
 
+  const isHealthy = Boolean(routerStatus?.configured && routerStatus?.healthy);
+
   return (
     <div className="space-y-6">
-      {/* Header Bar */}
       <div className="flex flex-col gap-3 pb-5 border-b border-border/70 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl font-semibold tracking-tight text-foreground">
-              Operations & Recovery Policy
+              Token Router Connection
             </h1>
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-muted border border-border/70 text-muted-foreground uppercase font-semibold">
               Super Admin
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            Routing, circuit breakers and emergency overrides.
+            All AI model routing, provider tokens, failover, and email delivery are managed centrally by Token Router.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={loadSettings}
-            disabled={loading || saving}
-            className="h-8 text-xs font-medium border-border/80 hover:bg-accent"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={loadStatus}
+          disabled={loading || saving}
+          className="h-8 text-xs font-medium border-border/80 hover:bg-accent"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
       </div>
 
       {loadError && (
@@ -143,171 +113,104 @@ export default function AdminOperationsPage() {
         </div>
       )}
 
-      <form onSubmit={saveSettings} className="space-y-6">
-        {/* Management Mode Selection */}
-        <div className="rounded-md border border-border/70 bg-card shadow-xs overflow-hidden">
-          <div className="bg-muted/40 px-4 py-2.5 border-b border-border/70">
-            <h2 className="text-xs font-semibold text-foreground">Management Mode</h2>
-          </div>
-          <div className="p-4 grid gap-3 sm:grid-cols-2">
-            {([
-              ["manual", "Manual", "You review and switch credential states yourself."],
-              ["automatic", "Automatic", "The system enforces failover, cooldowns and recovery."],
-            ] as const).map(([mode, label, description]) => (
-              <label
-                key={mode}
-                className={`cursor-pointer rounded-md border p-3.5 transition-colors ${
-                  settings.management_mode === mode
-                    ? "border-primary bg-primary/5 shadow-xs"
-                    : "border-border/70 bg-card hover:bg-muted/30"
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <input
-                    type="radio"
-                    name="management_mode"
-                    value={mode}
-                    checked={settings.management_mode === mode}
-                    onChange={() => setSettings((current) => ({ ...current, management_mode: mode }))}
-                    className="accent-primary h-3.5 w-3.5"
-                  />
-                  <span className="font-semibold text-xs text-foreground">{label}</span>
-                </div>
-                <p className="mt-1.5 pl-6 text-[11px] text-muted-foreground leading-relaxed">{description}</p>
-              </label>
-            ))}
-          </div>
-        </div>
-
-        {/* Automatic Recovery Policy Rules */}
-        <div className="rounded-md border border-border/70 bg-card shadow-xs overflow-hidden">
-          <div className="bg-muted/40 px-4 py-2.5 border-b border-border/70">
-            <h2 className="text-xs font-semibold text-foreground">Failover & Recovery Parameters</h2>
-            <p className="text-[11px] text-muted-foreground">Thresholds applied when Automatic Mode is active.</p>
-          </div>
-          <div className="p-4 space-y-4">
-            <div className="grid gap-3 sm:grid-cols-3">
-              {([
-                ["automatic_failover", "Fail over eligible requests automatically"],
-                ["auto_disable_unhealthy", "Quarantine unhealthy credentials"],
-                ["auto_recover_credentials", "Auto-recover credentials after cooldown"],
-              ] as const).map(([key, label]) => (
-                <label key={key} className="flex items-center gap-2.5 text-xs text-foreground cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settings[key]}
-                    onChange={(event) => setSettings((current) => ({ ...current, [key]: event.target.checked }))}
-                    className="h-3.5 w-3.5 accent-primary rounded border-border"
-                  />
-                  <span className="text-[11px] font-medium">{label}</span>
-                </label>
-              ))}
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3 pt-2 border-t border-border/60">
-              <label className="space-y-1.5 text-xs text-foreground">
-                <span className="text-[11px] text-muted-foreground block font-mono">Rate-limit cooldown (seconds)</span>
-                <input
-                  type="number"
-                  min={10}
-                  max={3600}
-                  required
-                  value={settings.rate_limit_cooldown_seconds}
-                  onChange={(event) => setSettings((current) => ({ ...current, rate_limit_cooldown_seconds: Number(event.target.value) }))}
-                  className="w-full rounded-md border border-border/70 bg-background px-3 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
-                />
-              </label>
-              <label className="space-y-1.5 text-xs text-foreground">
-                <span className="text-[11px] text-muted-foreground block font-mono">Circuit break failure count</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  required
-                  value={settings.circuit_breaker_failure_threshold}
-                  onChange={(event) => setSettings((current) => ({ ...current, circuit_breaker_failure_threshold: Number(event.target.value) }))}
-                  className="w-full rounded-md border border-border/70 bg-background px-3 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
-                />
-              </label>
-              <label className="space-y-1.5 text-xs text-foreground">
-                <span className="text-[11px] text-muted-foreground block font-mono">Circuit breaker cooldown (seconds)</span>
-                <input
-                  type="number"
-                  min={30}
-                  max={86400}
-                  required
-                  value={settings.circuit_breaker_cooldown_seconds}
-                  onChange={(event) => setSettings((current) => ({ ...current, circuit_breaker_cooldown_seconds: Number(event.target.value) }))}
-                  className="w-full rounded-md border border-border/70 bg-background px-3 py-1.5 text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
-                />
-              </label>
-            </div>
-          </div>
-        </div>
-
-        {/* Emergency Stop Banner */}
-        <div className="rounded-md border border-destructive/40 bg-destructive/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <ShieldAlert className="h-5 w-5 shrink-0 text-destructive mt-0.5" />
-            <div>
-              <h2 className="text-xs font-semibold text-foreground">Emergency Stop Override</h2>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                {settings.emergency_stop
-                  ? "Active — every provider credential is blocked."
-                  : "Off — routing follows the policies above."}
-              </p>
-            </div>
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleEmergencyStopToggle}
-            className={`h-8 px-3 text-xs font-medium shrink-0 ${
-              settings.emergency_stop
-                ? "border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                : "border-destructive/40 text-destructive hover:bg-destructive/10"
+      {/* Token Router Connection Card */}
+      <div className="rounded-md border border-border/70 bg-card shadow-xs overflow-hidden">
+        <div className="bg-muted/40 px-4 py-2.5 border-b border-border/70 flex items-center justify-between">
+          <h2 className="text-xs font-semibold text-foreground">Gateway Status</h2>
+          <span
+            className={`inline-flex items-center gap-1.5 text-[11px] font-mono px-2 py-0.5 rounded-full border ${
+              isHealthy
+                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
+                : "border-destructive/30 bg-destructive/10 text-destructive"
             }`}
           >
-            {settings.emergency_stop ? "Disable Emergency Stop" : "Trigger Emergency Stop"}
-          </Button>
-        </div>
-
-        {/* Submit & Status Bar */}
-        <div className="bg-muted/30 px-4 py-3 rounded-md border border-border/70 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-[11px] font-mono text-muted-foreground">
-            {settings.updated_at ? `Last policy update: ${new Date(settings.updated_at).toLocaleString()}` : "No policy timestamp"}
+            {isHealthy ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+            {isHealthy ? "CONNECTED" : routerStatus?.configured ? "UNREACHABLE" : "NOT CONFIGURED"}
           </span>
-
-          <Button
-            type="submit"
-            size="sm"
-            disabled={saving || Boolean(loadError)}
-            className="h-8 text-xs font-medium"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Saving...
-              </>
-            ) : (
-              <>
-                <Save className="mr-1.5 h-3.5 w-3.5" /> Save Operating Policy
-              </>
-            )}
-          </Button>
         </div>
-      </form>
 
-      {/* Confirmation Dialog for Emergency Stop */}
+        <div className="p-4 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-md border border-border/60 bg-muted/20 p-3">
+            <div className="text-[11px] text-muted-foreground uppercase tracking-wider">Endpoint</div>
+            <div className="mt-1 text-xs font-mono text-foreground break-all">
+              {routerStatus?.base_url || "—"}
+            </div>
+          </div>
+
+          <div className="rounded-md border border-border/60 bg-muted/20 p-3">
+            <div className="text-[11px] text-muted-foreground uppercase tracking-wider">Consumer Key</div>
+            <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-foreground">
+              {routerStatus?.configured ? (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                  Configured
+                </>
+              ) : (
+                <>
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                  Missing TOKEN_ROUTER_CONSUMER_API_KEY
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-md border border-border/60 bg-muted/20 p-3">
+            <div className="text-[11px] text-muted-foreground uppercase tracking-wider">Health</div>
+            <div className="mt-1 text-xs font-mono text-foreground">
+              {routerStatus?.health_status || (routerStatus?.healthy ? "ok" : "unavailable")}
+            </div>
+            {routerStatus?.error && (
+              <div className="mt-1 text-[11px] text-destructive break-words">{routerStatus.error}</div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Emergency Stop Control */}
+      {settings && (
+        <div className="rounded-md border border-border/70 bg-card shadow-xs overflow-hidden">
+          <div className="bg-muted/40 px-4 py-2.5 border-b border-border/70">
+            <h2 className="text-xs font-semibold text-foreground">Emergency Override</h2>
+          </div>
+          <div className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className={`h-4 w-4 mt-0.5 shrink-0 ${settings.emergency_stop ? "text-destructive" : "text-muted-foreground"}`} />
+              <div>
+                <div className="text-xs font-semibold text-foreground">Global Emergency Stop</div>
+                <div className="text-xs text-muted-foreground">
+                  Immediately halts AI execution across the panel when enabled.
+                </div>
+              </div>
+            </div>
+
+            <Button
+              variant={settings.emergency_stop ? "outline" : "destructive"}
+              size="sm"
+              disabled={saving}
+              onClick={() => {
+                if (!settings.emergency_stop) {
+                  setConfirmEmergencyStop(true);
+                } else {
+                  void updateEmergencyStop(false);
+                }
+              }}
+              className="h-8 text-xs font-medium shrink-0"
+            >
+              {saving && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
+              {settings.emergency_stop ? "Disable Emergency Stop" : "Enable Emergency Stop"}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <AlertDialog
-        isOpen={confirmEmergencyStop}
-        onClose={() => setConfirmEmergencyStop(false)}
-        onConfirm={confirmEnableStop}
-        title="Activate Emergency Stop?"
-        description="Enabling emergency stop will instruct the provider routing engine to immediately refuse all new provider credential requests across the entire platform. Are you sure you wish to proceed?"
-        confirmText="Enable Emergency Stop"
+        open={confirmEmergencyStop}
+        onOpenChange={setConfirmEmergencyStop}
+        title="Enable Global Emergency Stop?"
+        description="This will immediately halt AI inference requests across the Weirwise platform until disabled."
+        confirmLabel="Enable Emergency Stop"
         variant="destructive"
+        onConfirm={() => void updateEmergencyStop(true)}
       />
     </div>
   );

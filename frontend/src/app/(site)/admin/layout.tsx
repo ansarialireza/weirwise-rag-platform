@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import {
   CreditCard,
-  Cpu,
   History,
   LayoutDashboard,
   LogOut,
@@ -107,11 +106,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     ...(adminRole === "super_admin"
       ? [{ name: "Users", href: "/admin/users", icon: Users }]
       : []),
-    ...(["super_admin", "platform_admin"].includes(adminRole)
-      ? [{ name: "AI Providers", href: "/admin/providers", icon: Cpu }]
-      : []),
     ...(adminRole === "super_admin"
-      ? [{ name: "Platform settings", href: "/admin/operations", icon: SlidersHorizontal }]
+      ? [{ name: "Token Router", href: "/admin/operations", icon: SlidersHorizontal }]
       : []),
     ...(["super_admin", "platform_admin", "finance_admin"].includes(adminRole)
       ? [

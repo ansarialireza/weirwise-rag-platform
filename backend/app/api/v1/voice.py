@@ -1,19 +1,14 @@
 """Secure voice helpers: live speech relay and spoken replies.
 
-The browser never receives the long-lived Deepgram API key. Audio streams from
+The browser never receives the Deepgram API key. Audio streams from
 the browser to this authenticated relay, which forwards it to Deepgram and
 relays transcripts back. Spoken replies are proxied the same way.
-
-Credentials are resolved through the admin-managed provider pool when one is
-configured, so multiple Deepgram tokens participate in health-aware failover.
-The environment key remains a single-credential fallback for local setups.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import time
 import uuid
 from collections.abc import AsyncGenerator
 from urllib.parse import urlencode, urlparse
@@ -25,9 +20,7 @@ from backend.app.core.config import settings
 from backend.app.core.logging import logger
 from backend.app.core.security import decode_jwt_token
 from backend.app.db.session import get_db_session
-from backend.app.models.admin import ProviderAccount
 from backend.app.models.auth import User
-from backend.app.services.routing_engine import IntelligentRoutingEngine, RoutingResolution
 from fastapi import (
     APIRouter,
     Depends,
@@ -115,50 +108,14 @@ def _env_key() -> str | None:
     return key or None
 
 
-async def _deepgram_pool_configured(db: AsyncSession) -> bool:
-    provider = (
-        await db.execute(
-            select(ProviderAccount).where(
-                ProviderAccount.provider_name == "deepgram",
-                ProviderAccount.is_enabled.is_(True),
-            )
-        )
-    ).scalar_one_or_none()
-    return provider is not None
-
-
-async def _voice_candidates(db: AsyncSession) -> AsyncGenerator[tuple[str, RoutingResolution | None], None]:
-    """Yield decrypted Deepgram tokens in routing order.
-
-    The admin-managed pool is authoritative when present. In manual mode only
-    the configured token is yielded; automatic mode yields up to
-    MAX_CONNECT_ATTEMPTS distinct healthy tokens for transparent failover.
-    """
-    if await _deepgram_pool_configured(db):
-        excluded: set[str] = set()
-        for attempt in range(1, MAX_CONNECT_ATTEMPTS + 1):
-            resolution = await IntelligentRoutingEngine.select_credential(
-                db,
-                "deepgram",
-                exclude_ids=excluded,
-                attempt_number=attempt,
-                is_failover=attempt > 1,
-            )
-            if resolution is None:
-                return
-            excluded.add(str(resolution.credential.id))
-            yield resolution.raw_secret, resolution
-            if resolution.routing_mode == "manual":
-                return
-        return
-
+async def _voice_candidates(db: AsyncSession) -> AsyncGenerator[tuple[str, None], None]:
     env_key = _env_key()
     if env_key:
         yield env_key, None
 
 
 async def _require_voice_availability(db: AsyncSession) -> None:
-    if _env_key() or await _deepgram_pool_configured(db):
+    if _env_key():
         return
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -184,13 +141,11 @@ def _origin_allowed(websocket: WebSocket) -> bool:
 @router.get("/status")
 async def voice_status(
     _: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db_session),
 ) -> dict[str, object]:
-    pool = await _deepgram_pool_configured(db)
     return {
-        "available": bool(_env_key()) or pool,
+        "available": bool(_env_key()),
         "streaming": True,
-        "pool_managed": pool,
+        "pool_managed": False,
         "stt_model": settings.DEEPGRAM_STT_MODEL,
         "tts_model": settings.DEEPGRAM_TTS_MODEL,
     }
@@ -251,7 +206,7 @@ async def stream_transcription(
         await websocket.close(code=4401)
         return
 
-    if not (_env_key() or await _deepgram_pool_configured(db)):
+    if not _env_key():
         await websocket.close(code=4403)
         return
 
@@ -259,8 +214,7 @@ async def stream_transcription(
 
     upstream = None
     upstream_key: str | None = None
-    async for raw_key, candidate in _voice_candidates(db):
-        connect_started = time.perf_counter()
+    async for raw_key, _ in _voice_candidates(db):
         try:
             upstream = await websockets.connect(
                 _listen_url(language),
@@ -269,29 +223,12 @@ async def stream_transcription(
                 ping_interval=20,
                 close_timeout=5,
             )
-            if candidate is not None:
-                await IntelligentRoutingEngine.record_success_event(
-                    db,
-                    credential_id=str(candidate.credential.id),
-                    routing_id=candidate.routing_id,
-                    latency_ms=int((time.perf_counter() - connect_started) * 1000),
-                )
             upstream_key = raw_key
             break
         except Exception as exc:  # noqa: BLE001 - surfaced to the client as a voice error
             logger.warning("Deepgram live connection failed: %s", type(exc).__name__)
-            if candidate is not None:
-                await IntelligentRoutingEngine.record_failure(
-                    db,
-                    credential_id=str(candidate.credential.id),
-                    error_type="connection_error",
-                    reason=f"live_connect_failed:{type(exc).__name__}",
-                    routing_id=candidate.routing_id,
-                    error_category="connection",
-                )
             upstream = None
-            if candidate is None:
-                break
+            break
 
     if upstream is None:
         with contextlib.suppress(Exception):
@@ -382,8 +319,7 @@ async def synthesize_speech(
     client = _tts_client()
     upstream = None
     try:
-        async for raw_key, candidate in _voice_candidates(db):
-            speak_started = time.perf_counter()
+        async for raw_key, _ in _voice_candidates(db):
             try:
                 request = client.build_request(
                     "POST",
@@ -393,47 +329,16 @@ async def synthesize_speech(
                     json={"text": body.text},
                 )
                 attempt = await client.send(request, stream=True)
-            except httpx.HTTPError as exc:
-                if candidate is not None:
-                    await IntelligentRoutingEngine.record_failure(
-                        db,
-                        credential_id=str(candidate.credential.id),
-                        error_type="connection_error",
-                        reason=f"speak_connect_failed:{type(exc).__name__}",
-                        routing_id=candidate.routing_id,
-                        error_category="connection",
-                    )
+            except httpx.HTTPError:
                 continue
 
             if attempt.status_code < 400:
                 upstream = attempt
-                if candidate is not None:
-                    await IntelligentRoutingEngine.record_success_event(
-                        db,
-                        credential_id=str(candidate.credential.id),
-                        routing_id=candidate.routing_id,
-                        latency_ms=int((time.perf_counter() - speak_started) * 1000),
-                    )
                 break
 
-            retry_after = None
-            with contextlib.suppress(TypeError, ValueError):
-                retry_after = int(attempt.headers.get("retry-after", ""))
             with contextlib.suppress(Exception):
                 await attempt.aclose()
-            if candidate is not None:
-                await IntelligentRoutingEngine.record_failure(
-                    db,
-                    credential_id=str(candidate.credential.id),
-                    error_type="provider_error",
-                    reason=f"speak_http_{attempt.status_code}",
-                    is_rate_limit=attempt.status_code == 429,
-                    routing_id=candidate.routing_id,
-                    error_category="rate_limit" if attempt.status_code == 429 else "provider",
-                    retry_after_seconds=retry_after,
-                )
-            if candidate is None or candidate.routing_mode == "manual":
-                break
+            break
 
         if upstream is None:
             raise HTTPException(
