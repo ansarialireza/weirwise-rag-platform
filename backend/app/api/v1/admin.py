@@ -164,7 +164,10 @@ async def get_system_metrics(
     if revenue_res > 0:
         gross_margin = ((revenue_res - cost_res) / revenue_res) * 100.0
 
-    router_healthy = await token_router_client.check_health() if token_router_client.is_configured else False
+    router_health = (
+        await token_router_client.check_health() if token_router_client.is_configured else {"status": "unconfigured"}
+    )
+    router_healthy = router_health.get("status") in ("ready", "ok", "healthy")
     control_settings = (
         await db.execute(select(AdminControlSettings).where(AdminControlSettings.id == 1))
     ).scalar_one_or_none()

@@ -157,11 +157,8 @@ export default function AdminOperationsPage() {
           <div className="rounded-md border border-border/60 bg-muted/20 p-3">
             <div className="text-[11px] text-muted-foreground uppercase tracking-wider">Health</div>
             <div className="mt-1 text-xs font-mono text-foreground">
-              {routerStatus?.health_status || (routerStatus?.healthy ? "ok" : "unavailable")}
+              {routerStatus?.status || (routerStatus?.healthy ? "ready" : "unreachable")}
             </div>
-            {routerStatus?.error && (
-              <div className="mt-1 text-[11px] text-destructive break-words">{routerStatus.error}</div>
-            )}
           </div>
         </div>
       </div>

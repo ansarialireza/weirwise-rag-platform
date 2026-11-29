@@ -910,6 +910,7 @@ export interface TokenRouterStatus {
   configured: boolean;
   healthy: boolean;
   base_url: string;
-  health_status?: string | null;
-  error?: string | null;
+  status?: string | null;
+  health?: { status?: string; database?: string; vault?: string } | null;
+  diagnostics?: Record<string, unknown> | null;
 }

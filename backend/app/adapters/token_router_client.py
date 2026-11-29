@@ -165,10 +165,12 @@ class TokenRouterClient:
                 diagnostics = diag_resp.json()
         except Exception:
             diagnostics = {}
+        status_str = health.get("status", "unreachable")
         return {
             "configured": self.is_configured,
+            "healthy": status_str in ("ready", "ok", "healthy"),
             "base_url": self.base_url,
-            "status": health.get("status", "unreachable"),
+            "status": status_str,
             "health": health,
             "diagnostics": diagnostics,
         }

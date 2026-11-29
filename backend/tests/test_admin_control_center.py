@@ -31,8 +31,8 @@ def test_vault_encryption_decryption():
 async def test_admin_api_rbac_and_endpoints(monkeypatch):
     """Test Super Admin RBAC access boundaries, system metrics, and Token Router status endpoint."""
 
-    async def fake_check_health() -> bool:
-        return True
+    async def fake_check_health() -> dict:
+        return {"status": "ready"}
 
     async def fake_get_status() -> dict:
         return {
