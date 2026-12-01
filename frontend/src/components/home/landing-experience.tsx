@@ -42,10 +42,10 @@ export function LandingExperience() {
                 <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
               </Link>
               <Link
-                href="/login"
+                href="#how-it-works"
                 className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-border bg-card px-6 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 sm:w-auto"
               >
-                {dict.nav.signIn}
+                {dict.landing.secondaryCta}
               </Link>
             </div>
 
