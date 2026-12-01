@@ -1,8 +1,9 @@
 """Tests for TokenRouterClient adapter in Weirwise Platform."""
 
-import pytest
-import httpx
 from unittest.mock import patch
+
+import httpx
+import pytest
 from backend.app.adapters.token_router_client import TokenRouterClient, TokenRouterError
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any, Dict, List, Optional
+
 import httpx
 from backend.app.core.config import settings
 from backend.app.core.logging import logger
@@ -28,7 +29,11 @@ class TokenRouterClient:
         timeout: Optional[float] = None,
     ):
         self.base_url = (base_url or getattr(settings, "TOKEN_ROUTER_BASE_URL", "http://localhost:8080")).rstrip("/")
-        self.consumer_api_key = consumer_api_key if consumer_api_key is not None else getattr(settings, "TOKEN_ROUTER_CONSUMER_API_KEY", "")
+        self.consumer_api_key = (
+            consumer_api_key
+            if consumer_api_key is not None
+            else getattr(settings, "TOKEN_ROUTER_CONSUMER_API_KEY", "")
+        )
         self.timeout = timeout or getattr(settings, "TOKEN_ROUTER_TIMEOUT_SECONDS", 30.0)
         self._clients: dict[int, httpx.AsyncClient] = {}
 
@@ -92,10 +97,11 @@ class TokenRouterClient:
                 json=payload,
             )
             if resp.status_code not in (200, 201):
+                is_json = resp.headers.get("content-type", "").startswith("application/json")
                 raise TokenRouterError(
                     f"Token Router returned status {resp.status_code}: {resp.text}",
                     status_code=resp.status_code,
-                    details=resp.json() if resp.headers.get("content-type", "").startswith("application/json") else resp.text,
+                    details=resp.json() if is_json else resp.text,
                 )
             return resp.json()
         except httpx.RequestError as exc:
