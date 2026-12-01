@@ -28,7 +28,8 @@ class TokenRouterClient:
         consumer_api_key: Optional[str] = None,
         timeout: Optional[float] = None,
     ):
-        self.base_url = (base_url or getattr(settings, "TOKEN_ROUTER_BASE_URL", "http://localhost:8080")).rstrip("/")
+        resolved_url = base_url or getattr(settings, "TOKEN_ROUTER_BASE_URL", None) or "http://localhost:8080"
+        self.base_url = str(resolved_url).rstrip("/")
         self.consumer_api_key = (
             consumer_api_key if consumer_api_key is not None else getattr(settings, "TOKEN_ROUTER_CONSUMER_API_KEY", "")
         )
