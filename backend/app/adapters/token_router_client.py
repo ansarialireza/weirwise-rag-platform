@@ -30,9 +30,7 @@ class TokenRouterClient:
     ):
         self.base_url = (base_url or getattr(settings, "TOKEN_ROUTER_BASE_URL", "http://localhost:8080")).rstrip("/")
         self.consumer_api_key = (
-            consumer_api_key
-            if consumer_api_key is not None
-            else getattr(settings, "TOKEN_ROUTER_CONSUMER_API_KEY", "")
+            consumer_api_key if consumer_api_key is not None else getattr(settings, "TOKEN_ROUTER_CONSUMER_API_KEY", "")
         )
         self.timeout = timeout or getattr(settings, "TOKEN_ROUTER_TIMEOUT_SECONDS", 30.0)
         self._clients: dict[int, httpx.AsyncClient] = {}
